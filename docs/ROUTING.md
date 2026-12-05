@@ -37,6 +37,8 @@
 
 ## Проверки и сборка
 
+Версия `+routing7` исправляет поиск и запуск команд при ограниченном PATH lighttpd: каждый исполняемый файл находится отдельно в стандартных каталогах Entware/Keenetic, worker и watchdog запускаются по абсолютным путям. Это устраняет зависимость от поддержки нескольких имён в `command -v`. Linux-тест проверяет поиск и выполнение команд с пустым PATH.
+
 ```sh
 php tests/routing-test.php
 php tests/observation-parser-test.php
@@ -50,7 +52,7 @@ cd ..
 node scripts/package-preview.mjs /path/to/output
 ```
 
-`yarn dev` использует MSW с явно помеченными демонстрационными данными. Production-сборка не использует MSW; ей нужен PHP API на роутере. Пакет Entware содержит тот же набор конфигурационных файлов и зависимостей, что upstream, с версией `+routing6`. Не запускайте одновременно два web-пакета, обслуживающих порт 90.
+`yarn dev` использует MSW с явно помеченными демонстрационными данными. Production-сборка не использует MSW; ей нужен PHP API на роутере. Пакет Entware содержит тот же набор конфигурационных файлов и зависимостей, что upstream, с версией `+routing7`. Не запускайте одновременно два web-пакета, обслуживающих порт 90.
 
 Версия `+routing2` исправляет CRLF в `conffiles` первой сборки. Проверка готового пакета: `node tests/package-test.mjs /path/to/package.ipk`.
 
@@ -77,7 +79,7 @@ opkg list-installed | grep -E 'nfqws|lighttpd|php8'
 Передать подготовленный `.ipk` на роутер и выполнить:
 
 ```sh
-opkg install /tmp/nfqws-keenetic-web_3.1.2+routing6_all_entware.ipk
+opkg install /tmp/nfqws-keenetic-web_3.1.2+routing7_all_entware.ipk
 ```
 
 Установка пакета перезапускает только lighttpd. После установки открыть `http://192.168.1.1:90/routing`. Временный диагностический перезапуск nfqws2 происходит отдельно, только по нажатию кнопки наблюдения, если нет существующего debug-журнала.

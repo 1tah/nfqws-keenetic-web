@@ -38,6 +38,14 @@ function stopCurrent(): void {
   }
 }
 try {
+  $savedPath = getenv('PATH');
+  putenv('PATH=');
+  $tools = observationTools();
+  verify(count($tools) === 4, 'tools resolved with empty CGI PATH');
+  $output = [];
+  exec(escapeshellarg($tools['nohup']) . ' ' . escapeshellarg($tools['env']) . ' -i ' . escapeshellarg($tools['sh']) . ' -c ' . escapeshellarg(escapeshellarg($tools['sleep']) . ' 0 && printf OBSERVATION_TOOLS_OK') . ' 2>/dev/null', $output, $code);
+  verify($code === 0 && $output === ['OBSERVATION_TOOLS_OK'], 'resolved commands execute with empty CGI PATH');
+  putenv($savedPath === false ? 'PATH' : 'PATH=' . $savedPath);
   stopCurrent(); usleep(100000);
   $original = startOriginal(); $state = stateFor($original); observationRun($state);
   $result = observationRead();

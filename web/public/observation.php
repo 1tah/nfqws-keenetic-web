@@ -111,6 +111,27 @@ function observationTemporaryArgs(array $argv, string $log): array
   return $out;
 }
 
+function observationExecutable(string $name): ?string
+{
+  foreach (['/opt/bin', '/opt/sbin', '/opt/usr/bin', '/opt/usr/sbin', '/usr/bin', '/usr/sbin', '/bin', '/sbin'] as $dir) {
+    $path = $dir . '/' . $name;
+    if (is_file($path) && is_executable($path)) return $path;
+  }
+  return null;
+}
+
+function observationTools(): array
+{
+  // CGI PATH can differ from an interactive Entware shell. Resolve each
+  // executable without relying on shell-specific `command -v` behaviour.
+  $tools = [];
+  foreach (['nohup', 'env', 'sh', 'sleep'] as $name) {
+    $path = observationExecutable($name);
+    if ($path !== null) $tools[$name] = $path;
+  }
+  return $tools;
+}
+
 function observationCapabilities(): array
 {
   if (PHP_OS_FAMILY !== 'Linux' || ROOT_DIR !== '/opt' || !function_exists('exec') || !function_exists('proc_open')) return ['available' => false, 'reason' => 'platform'];
@@ -123,9 +144,8 @@ function observationCapabilities(): array
     || observationArg($identity['argv'], '--pidfile') !== '/opt/var/run/nfqws2.pid'
     || trim((string)@file_get_contents(OBSERVATION_PIDFILE)) !== (string)$identity['pid']
     || count(array_filter($identity['argv'], fn($arg) => str_starts_with($arg, '@'))) > 0) return ['available' => false, 'reason' => 'unsupported_launch'];
-  $tools = [];
-  exec('command -v nohup env sh sleep 2>/dev/null', $tools, $code);
-  if ($code !== 0 || count($tools) !== 4 || !is_executable('/opt/bin/php-cgi')) return ['available' => false, 'reason' => 'tools'];
+  $tools = observationTools();
+  if (count($tools) !== 4 || !is_executable('/opt/bin/php-cgi')) return ['available' => false, 'reason' => 'tools'];
   $debug = observationArg($identity['argv'], '--debug');
   $existing = null;
   if ($debug && $debug[0] === '@') {
@@ -133,14 +153,14 @@ function observationCapabilities(): array
     if (!$path || !str_starts_with($path, '/opt/var/log/') || !preg_match('/^nfqws[^\/]*\.log$/D', basename($path)) || !is_readable($path)) return ['available' => false, 'reason' => 'unsupported_log'];
     $existing = $path;
   }
-  return ['available' => true, 'mode' => $existing ? 'existing' : 'temporary', 'identity' => $identity, 'existingLog' => $existing];
+  return ['available' => true, 'mode' => $existing ? 'existing' : 'temporary', 'identity' => $identity, 'existingLog' => $existing, 'tools' => $tools];
 }
 
 function observationPublic(?array $state, string $owner): array
 {
   $cap = observationCapabilities();
   if ($state && !observationDone($state)) $cap = ['available' => true, 'mode' => $state['mode']];
-  unset($cap['identity'], $cap['existingLog']);
+  unset($cap['identity'], $cap['existingLog'], $cap['tools']);
   $reply = ['status' => 0, 'capability' => $cap, 'clientIp' => $_SERVER['REMOTE_ADDR'] ?? '', 'observation' => null];
   if (!$state) return $reply;
   if (!hash_equals($state['owner'], $owner)) {
@@ -186,13 +206,13 @@ function observationStart(string $domain, string $ip, string $client, string $pr
       $state['logOffset'] = $stat['size']; $state['logInode'] = $stat['ino'];
     }
     observationWrite(OBSERVATION_DIR . '/state.json', $state);
-    $runner = 'env -i PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin REDIRECT_STATUS=1 NFQWS_OBSERVE_TOKEN=' . escapeshellarg($token)
+    $runner = escapeshellarg($cap['tools']['env']) . ' -i PATH=/opt/sbin:/opt/bin:/opt/usr/sbin:/opt/usr/bin:/usr/sbin:/usr/bin:/sbin:/bin REDIRECT_STATUS=1 NFQWS_OBSERVE_TOKEN=' . escapeshellarg($token)
       . ' /opt/bin/php-cgi -d memory_limit=32M -q -f ' . escapeshellarg(OBSERVATION_DIR . '/observation-worker.php');
     // The independent watchdog survives closure of the browser and failure of the worker.
     // Pass RECOVER after env -i so it is retained by the CGI worker.
-    $guard = 'sleep 40; ' . str_replace(' REDIRECT_STATUS=1', ' REDIRECT_STATUS=1 NFQWS_OBSERVE_RECOVER=1', $runner);
-    exec('nohup sh -c ' . escapeshellarg($guard) . ' >/dev/null 2>&1 </dev/null &');
-    exec('nohup ' . $runner . ' >/dev/null 2>&1 </dev/null &');
+    $guard = escapeshellarg($cap['tools']['sleep']) . ' 40; ' . str_replace(' REDIRECT_STATUS=1', ' REDIRECT_STATUS=1 NFQWS_OBSERVE_RECOVER=1', $runner);
+    exec(escapeshellarg($cap['tools']['nohup']) . ' ' . escapeshellarg($cap['tools']['sh']) . ' -c ' . escapeshellarg($guard) . ' >/dev/null 2>&1 </dev/null &');
+    exec(escapeshellarg($cap['tools']['nohup']) . ' ' . $runner . ' >/dev/null 2>&1 </dev/null &');
     return observationPublic($state, $owner);
   } finally { flock($lock, LOCK_UN); fclose($lock); }
 }
@@ -216,8 +236,10 @@ function observationQueueBypassVerified(string $queue): bool
   if (!preg_match('/^\d{1,5}$/D', $queue)) return false;
   $found = false;
   foreach (['iptables', 'ip6tables'] as $command) {
+    $executable = observationExecutable($command);
+    if ($executable === null) { if ($command === 'iptables') return false; continue; }
     foreach (['mangle', 'raw', 'nat', 'filter'] as $table) {
-      $lines = []; exec($command . ' -t ' . $table . ' -S 2>/dev/null', $lines, $code);
+      $lines = []; exec(escapeshellarg($executable) . ' -t ' . $table . ' -S 2>/dev/null', $lines, $code);
       if ($command === 'iptables' && $table === 'mangle' && $code !== 0) return false;
       $check = observationRulesBypass($lines, $queue);
       if (!$check['safe']) return false;
