@@ -399,6 +399,11 @@ function main(): void
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['status' => 1, 'error' => 'invalid_domain']);
         exit();
+      } catch (Throwable $e) {
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['status' => 1, 'error' => 'routing_failed', 'message' => $e->getMessage()], JSON_INVALID_UTF8_SUBSTITUTE);
+        exit();
       }
       break;
 

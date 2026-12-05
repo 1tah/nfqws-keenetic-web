@@ -5,7 +5,7 @@ function routingDomain(string $value): string
 {
   $domain = strtolower(rtrim(trim($value), '.'));
   if (strlen($domain) > 253 || !preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $domain)
-    || filter_var($domain, FILTER_VALIDATE_IP)) {
+    || @inet_pton($domain) !== false) {
     throw new InvalidArgumentException('domain');
   }
   return $domain;
@@ -31,7 +31,7 @@ function routingCidrMatch(string $ip, string $cidr): bool
   $network = @inet_pton($parts[0]);
   if ($address === false || $network === false || strlen($address) !== strlen($network)) return false;
   $bits = $parts[1] ?? (string)(strlen($address) * 8);
-  if (!ctype_digit($bits) || (int)$bits > strlen($address) * 8) return false;
+  if (!preg_match('/^[0-9]+$/D', $bits) || (int)$bits > strlen($address) * 8) return false;
   $bits = (int)$bits;
   $bytes = intdiv($bits, 8);
   if (substr($address, 0, $bytes) !== substr($network, 0, $bytes)) return false;
@@ -170,7 +170,7 @@ function routingDiagnostics(string $input): array
       if (isset($record['ipv6'])) $ips[] = $record['ipv6'];
     }
   }
-  $ips = array_slice(array_values(array_unique(array_filter($ips, fn($ip) => filter_var($ip, FILTER_VALIDATE_IP)))), 0, 8);
+  $ips = routingValidIps($ips);
   $budget = 8 * 1024 * 1024;
   $instances = [];
   foreach (routingActiveArguments() as $instance) {
@@ -185,4 +185,10 @@ function routingDiagnostics(string $input): array
     $routes[] = ['ip' => $ip, 'interface' => $dev[1] ?? null, 'gateway' => $via[1] ?? null, 'available' => $query['available'], 'raw' => $query['lines']];
   }
   return ['status' => 0, 'domain' => $domain, 'checkedAt' => gmdate('c'), 'scope' => 'router-unmarked', 'ips' => $ips, 'instances' => $instances, 'routes' => $routes, 'rules4' => routingCommand(['-4', 'rule', 'show']), 'rules6' => routingCommand(['-6', 'rule', 'show']), 'limited' => $budget < 0];
+}
+
+function routingValidIps(array $ips): array
+{
+  // Entware packages ext-filter and ext-ctype separately; require neither.
+  return array_slice(array_values(array_unique(array_filter($ips, fn($ip) => is_string($ip) && @inet_pton($ip) !== false))), 0, 8);
 }

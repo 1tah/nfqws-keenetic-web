@@ -13,6 +13,7 @@ foreach (['https://example.com', 'example.com/path', 'example.com;id', 'x$(id).c
   catch (InvalidArgumentException $expected) { $checks++; }
 }
 check(routingDomain('xn--e1afmkfd.xn--p1ai') !== '', 'punycode');
+check(routingValidIps(['192.0.2.1', '2001:db8::1', 'invalid', '192.0.2.1', null, '999.0.0.1']) === ['192.0.2.1', '2001:db8::1'], 'DNS address validation without ext-filter');
 check(routingDomainEntry('a.example.com', 'example.com') === true, 'subdomain');
 check(routingDomainEntry('badexample.com', 'example.com') === null, 'domain boundary');
 check(routingDomainEntry('a.example.com', '^example.com') === null, 'exact domain');
@@ -29,6 +30,7 @@ check(!routingCidrMatch('2001:db9::1', '2001:db8::/32'), 'IPv6 nonmatch');
 check(routingCidrMatch('2001:db8::1', '::/0'), 'IPv6 default');
 check(!routingCidrMatch('192.0.2.1', '::/0'), 'family mismatch');
 check(!routingCidrMatch('192.0.2.1', '192.0.2.0/33'), 'invalid CIDR');
+check(!routingCidrMatch('192.0.2.1', '192.0.2.0/2x'), 'non-numeric CIDR without ext-ctype');
 $budget = 2;
 $scan = routingScanEntries(['example.com'], 'example.com', [], false, $budget);
 check($scan['matched'] === null && !$scan['complete'], 'read limit is unknown, not no match');

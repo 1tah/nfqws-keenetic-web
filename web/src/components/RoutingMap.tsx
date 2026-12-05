@@ -95,7 +95,20 @@ export function RoutingMap() {
         signal: AbortSignal.timeout(20000),
       });
       if (response.status === 401) useAppStore.getState().setAuth(false);
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        const detail: unknown = await response.json().catch(() => null);
+        if (
+          detail &&
+          typeof detail === 'object' &&
+          'error' in detail &&
+          detail.error === 'routing_failed' &&
+          'message' in detail &&
+          typeof detail.message === 'string'
+        ) {
+          throw new Error(detail.message);
+        }
+        throw new Error(`HTTP ${response.status}`);
+      }
       const data = (await response.json()) as Diagnostics;
       if (
         data.status !== 0 ||
@@ -105,8 +118,13 @@ export function RoutingMap() {
         throw new Error();
       setResult(data);
       setSelectedIp(data.ips[0] ?? '');
-    } catch {
-      setError(t('routing.failed'));
+    } catch (failure) {
+      setError(
+        t('routing.failed') +
+          (failure instanceof Error && failure.message
+            ? ` ${failure.message}`
+            : ''),
+      );
     } finally {
       setBusy(false);
       inFlight.current = false;

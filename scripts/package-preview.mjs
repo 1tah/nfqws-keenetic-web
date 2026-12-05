@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.resolve(process.argv[2] || path.join(root, 'out'));
-const version = `${(await readFile(path.join(root, 'VERSION'), 'utf8')).trim()}+routing2`;
+const version = `${(await readFile(path.join(root, 'VERSION'), 'utf8')).trim()}+routing3`;
 
 async function unixText(relativePath) {
   return (await readFile(path.join(root, relativePath), 'utf8')).replace(/\r\n?/g, '\n');
