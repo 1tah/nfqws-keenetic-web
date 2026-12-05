@@ -15,7 +15,13 @@ import { useAppStore } from '@/store/useAppStore';
 import { useStatus } from '@/hooks/useStatus';
 import { useTranslation } from '@/hooks/useTranslation';
 
-export function App({ children }: { children?: ReactNode }) {
+export function App({
+  children,
+  hideFiles = false,
+}: {
+  children?: ReactNode;
+  hideFiles?: boolean;
+}) {
   const { auth, checkDomainsList, setCheckDomainsList, needSave } =
     useAppStore();
 
@@ -40,7 +46,7 @@ export function App({ children }: { children?: ReactNode }) {
 
       <MainTabs />
 
-      {nfqwsInstalled && auth && <FilesTabs />}
+      {nfqwsInstalled && auth && !hideFiles && <FilesTabs />}
 
       <Box flex={1} sx={{ display: 'flex', position: 'relative' }}>
         {auth === undefined || isPending || !nfqwsInstalled ? (

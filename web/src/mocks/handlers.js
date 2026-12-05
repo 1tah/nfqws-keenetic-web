@@ -35,6 +35,92 @@ export const handlers = [
     const cmd = String(fd.get('cmd') ?? '');
 
     switch (cmd) {
+      case 'routing': {
+        const domain = String(fd.get('domain') ?? 'example.com');
+        return HttpResponse.json({
+          status: 0,
+          demo: true,
+          domain,
+          checkedAt: new Date().toISOString(),
+          scope: 'router-unmarked',
+          ips: ['203.0.113.10', '2001:db8::10'],
+          limited: false,
+          routes: [
+            {
+              ip: '203.0.113.10',
+              interface: 'eth3',
+              gateway: '192.0.2.1',
+              available: true,
+              raw: ['203.0.113.10 via 192.0.2.1 dev eth3 src 192.0.2.2'],
+            },
+            {
+              ip: '2001:db8::10',
+              interface: null,
+              gateway: null,
+              available: false,
+              raw: [],
+            },
+          ],
+          rules4: {
+            available: true,
+            lines: ['0: from all lookup local', '32766: from all lookup main'],
+          },
+          rules6: { available: false, lines: [] },
+          instances: [
+            {
+              pid: '1234',
+              profiles: [
+                {
+                  number: 1,
+                  name: 'HTTPS',
+                  template: false,
+                  filters: ['--filter-tcp=443', '--filter-l7=tls'],
+                  actions: ['multisplit:pos=1,midsld'],
+                  lists: [
+                    {
+                      option: 'hostlist',
+                      source: '/opt/etc/nfqws2/lists/user.list',
+                      kind: 'include',
+                      matched: true,
+                      localExclude: false,
+                      complete: true,
+                      hits: [domain],
+                    },
+                    {
+                      option: 'hostlist-exclude',
+                      source: '/opt/etc/nfqws2/lists/exclude.list',
+                      kind: 'exclude',
+                      matched: false,
+                      localExclude: false,
+                      complete: true,
+                      hits: [],
+                    },
+                  ],
+                },
+                {
+                  number: 2,
+                  name: 'QUIC',
+                  template: false,
+                  filters: ['--filter-udp=443'],
+                  actions: ['fake:blob=quic_google:repeats=6'],
+                  lists: [
+                    {
+                      option: 'hostlist-auto',
+                      source: '/opt/etc/nfqws2/lists/auto.list',
+                      kind: 'auto',
+                      matched: null,
+                      localExclude: false,
+                      complete: false,
+                      hits: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+      }
+
       case 'status':
         return HttpResponse.json({
           status: 0,

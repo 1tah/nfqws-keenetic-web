@@ -13,6 +13,7 @@ const LUA_DIR = '/etc/nfqws2/lua';
 
 require_once __DIR__ . '/strategies.php';
 require_once __DIR__ . '/packages.php';
+require_once __DIR__ . '/routing.php';
 
 function normalizeString(string $s): string
 {
@@ -380,6 +381,7 @@ function main(): void
     'fileremove' => array('filename'),
     'check' => array('url'),
     'install' => array('package', 'version'),
+    'routing' => array('domain'),
   );
   foreach ($requiredParams[$_POST['cmd']] ?? array() as $param) {
     if (!is_string($_POST[$param] ?? null)) {
@@ -389,6 +391,17 @@ function main(): void
   }
 
   switch ($_POST['cmd']) {
+    case 'routing':
+      try {
+        $response = routingDiagnostics($_POST['domain']);
+      } catch (InvalidArgumentException $e) {
+        http_response_code(400);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['status' => 1, 'error' => 'invalid_domain']);
+        exit();
+      }
+      break;
+
     case 'status':
       $status = nfqwsServiceStatus();
       $response = array('status' => $status['status'], 'service' => $status['service'], 'nfqws2' => NFQWS2, 'version' => nfqwsInstalledVersion(), 'anonym' => !$authEnabled);

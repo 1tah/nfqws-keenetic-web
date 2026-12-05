@@ -2,8 +2,9 @@ import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import DataObjectIcon from '@mui/icons-material/DataObject';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import DisplaySettingsIcon from '@mui/icons-material/DisplaySettings';
+import RouteIcon from '@mui/icons-material/Route';
 import { Box, Tab, Tabs } from '@mui/material';
-import { useNavigate, useParams } from '@tanstack/react-router';
+import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
 
 import { mainTabsValues, type MainTabsValues } from '@/types/types';
 
@@ -12,6 +13,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 
 export const MainTabs = () => {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   const { t } = useTranslation();
   const { nfqws2 } = useStatus();
@@ -20,11 +22,14 @@ export const MainTabs = () => {
     tab?: MainTabsValues;
   };
 
-  const currentTab = !tab
-    ? 'settings'
-    : mainTabsValues.includes(tab)
-      ? tab
-      : false;
+  const currentTab =
+    pathname === '/routing'
+      ? 'routing'
+      : !tab
+        ? 'settings'
+        : mainTabsValues.includes(tab)
+          ? tab
+          : false;
 
   return (
     <>
@@ -103,6 +108,14 @@ export const MainTabs = () => {
                 color: 'text.primary',
               },
             }}
+          />
+
+          <Tab
+            value="routing"
+            icon={<RouteIcon fontSize="small" />}
+            iconPosition="start"
+            label={t('tabs.routing')}
+            sx={{ minHeight: 50, fontSize: 14 }}
           />
 
           {nfqws2 && (
