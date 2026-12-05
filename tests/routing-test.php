@@ -31,6 +31,10 @@ check(routingCidrMatch('2001:db8::1', '::/0'), 'IPv6 default');
 check(!routingCidrMatch('192.0.2.1', '::/0'), 'family mismatch');
 check(!routingCidrMatch('192.0.2.1', '192.0.2.0/33'), 'invalid CIDR');
 check(!routingCidrMatch('192.0.2.1', '192.0.2.0/2x'), 'non-numeric CIDR without ext-ctype');
+$budget = 10000;
+$scan = routingScanEntries(['192.0.2.0/24'], 'example.com', ['192.0.2.1', '198.51.100.1'], true, $budget);
+check($scan['byIp']['192.0.2.1'] === true && $scan['byIp']['198.51.100.1'] === false, 'IP membership is per address');
+check($scan['entries'] === 1, 'list entry count');
 $budget = 2;
 $scan = routingScanEntries(['example.com'], 'example.com', [], false, $budget);
 check($scan['matched'] === null && !$scan['complete'], 'read limit is unknown, not no match');
@@ -63,6 +67,11 @@ try {
   check(in_array('--import=h', $profiles[2]['filters'], true), 'import retained for transparency');
   $profiles = routingInspectArguments(['--name', 'Separate option', '--hostlist-domains', 'example.com'], 'example.com', [], $budget);
   check($profiles[0]['name'] === 'Separate option' && $profiles[0]['lists'][0]['matched'], 'separate option values');
+  $profiles = routingInspectArguments(['--skip', '--new=TLS', '--filter-tcp=443'], 'example.com', [], $budget);
+  check(in_array('--skip=', $profiles[0]['filters'], true), 'disabled profiles retained');
+  check($profiles[1]['name'] === 'TLS', 'named new profile');
+  $profiles = routingInspectArguments(['@/opt/etc/nfqws2/args.conf'], 'example.com', [], $budget);
+  check(in_array('--diagnostic-unsupported=external-arguments', $profiles[0]['filters'], true), 'response files marked unknown');
 } finally {
   foreach (glob($tempRoot . '/lists/*') as $file) unlink($file);
   rmdir($tempRoot . '/lists'); rmdir($tempRoot);

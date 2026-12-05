@@ -20,7 +20,10 @@ import { useAppStore } from '@/store/useAppStore';
 
 import { useTranslation } from '@/hooks/useTranslation';
 
-import { summarizeRoutingRules } from '@/utils/routingSummary';
+import {
+  assessRoutingProfiles,
+  type ConnectionPreset,
+} from '@/utils/routingProfiles';
 
 type ListResult = {
   option: string;
@@ -30,6 +33,8 @@ type ListResult = {
   localExclude: boolean;
   complete: boolean;
   hits: string[];
+  entries?: number;
+  byIp?: Record<string, boolean | null> | null;
 };
 type Profile = {
   number: number;
@@ -63,6 +68,7 @@ export function RoutingMap() {
   const [domain, setDomain] = useState('');
   const [result, setResult] = useState<Diagnostics>();
   const [selectedIp, setSelectedIp] = useState('');
+  const [preset, setPreset] = useState<ConnectionPreset>('https');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const inFlight = useRef(false);
@@ -135,17 +141,22 @@ export function RoutingMap() {
   };
 
   const route = result?.routes.find((item) => item.ip === selectedIp);
-  const profiles =
-    result?.instances.flatMap((instance) => instance.profiles) ?? [];
-  const lists = profiles.flatMap((profile) => profile.lists);
-  const hits = lists.filter((list) => list.matched).length;
-  const unknown = lists.some((list) => !list.complete);
-  const summary = summarizeRoutingRules(result?.instances ?? []);
-  const processingLabel = summary.configured.length
-    ? t('routing.configured')
-    : summary.excluded.length
-      ? t('routing.exclusionFound')
-      : t('routing.needsCheck');
+  const assessment = assessRoutingProfiles(
+    result?.instances ?? [],
+    preset,
+    selectedIp,
+  );
+  const lists = assessment.selected.flatMap(({ profile }) => profile.lists);
+  const listMatches = (list: ListResult) =>
+    list.option.startsWith('ipset')
+      ? (list.byIp?.[selectedIp] ?? null)
+      : list.matched;
+  const hits = lists.filter((list) => listMatches(list) === true).length;
+  const processingLabel = assessment.selected.length
+    ? assessment.selected.map(({ profile }) => `#${profile.number}`).join(', ')
+    : assessment.uncertain.length
+      ? t('routing.needsCheck')
+      : t('routing.noProfile');
 
   return (
     <Box
@@ -183,6 +194,20 @@ export function RoutingMap() {
               size="small"
               inputProps={{ maxLength: 253 }}
             />
+            <TextField
+              select
+              size="small"
+              label={t('routing.connection')}
+              value={preset}
+              onChange={(event) =>
+                setPreset(event.target.value as ConnectionPreset)
+              }
+              disabled={busy}
+              sx={{ minWidth: 220 }}
+            >
+              <MenuItem value="https">HTTPS / TCP 443</MenuItem>
+              <MenuItem value="quic">QUIC / UDP 443</MenuItem>
+            </TextField>
             <Button
               type="submit"
               variant="contained"
@@ -228,8 +253,8 @@ export function RoutingMap() {
             {!result.instances.length && (
               <Alert severity="warning">{t('routing.noProcess')}</Alert>
             )}
-            {(unknown || result.limited) && (
-              <Alert severity="warning">{t('routing.incomplete')}</Alert>
+            {!!assessment.uncertain.length && (
+              <Alert severity="warning">{t('routing.uncertainNote')}</Alert>
             )}
             {!!result.ips.length && (
               <TextField
@@ -282,7 +307,7 @@ export function RoutingMap() {
                         p: 1.5,
                         border: '1px solid',
                         borderColor:
-                          index === 3 && summary.configured.length
+                          index === 3 && assessment.selected.length
                             ? 'success.main'
                             : index === 4 && route?.interface
                               ? 'primary.main'
@@ -314,11 +339,17 @@ export function RoutingMap() {
                 {t('routing.diagramNote')}
               </Typography>
             </Paper>
-            {!!summary.configured.length && (
+            {!!assessment.selected.length && (
               <Alert severity="success">
-                {t('routing.configuredNote')} {summary.configured.join(', ')}.{' '}
-                {t('routing.connectionNote')}
+                {t('routing.selectedNote')}{' '}
+                {assessment.selected
+                  .map(({ pid, profile }) => `PID ${pid} · #${profile.number}`)
+                  .join(', ')}
+                . {t('routing.connectionNote')}
               </Alert>
+            )}
+            {!assessment.selected.length && !assessment.uncertain.length && (
+              <Alert severity="info">{t('routing.noProfileNote')}</Alert>
             )}
             <Box>
               <Typography variant="h6" gutterBottom>
@@ -350,119 +381,177 @@ export function RoutingMap() {
                 {t('routing.profileNote')}
               </Typography>
               <Stack spacing={1.5}>
-                {result.instances.flatMap((instance) =>
-                  instance.profiles.map((profile) => (
-                    <Paper
-                      key={`${instance.pid}-${profile.number}`}
-                      variant="outlined"
-                      sx={{ p: 2 }}
+                {assessment.selected.map(({ pid, profile }) => (
+                  <Paper
+                    key={`${pid}-${profile.number}`}
+                    variant="outlined"
+                    sx={{ p: 2 }}
+                  >
+                    <Typography fontWeight={600}>
+                      PID {pid} · #{profile.number} {profile.name}
+                      {profile.template ? ` (${t('routing.template')})` : ''}
+                    </Typography>
+                    <Box
+                      component="pre"
+                      sx={{
+                        whiteSpace: 'pre-wrap',
+                        overflowWrap: 'anywhere',
+                        fontSize: 12,
+                        color: 'text.secondary',
+                      }}
                     >
-                      <Typography fontWeight={600}>
-                        PID {instance.pid} · #{profile.number} {profile.name}
-                        {profile.template ? ` (${t('routing.template')})` : ''}
+                      {profile.filters.join('\n')}
+                    </Box>
+                    {!profile.lists.length && (
+                      <Typography variant="body2" color="text.secondary">
+                        {t('routing.noLists')}
                       </Typography>
+                    )}
+                    {!profile.actions.length && (
+                      <Alert severity="info">{t('routing.passProfile')}</Alert>
+                    )}
+                    {profile.lists.map((list, index) => (
                       <Box
-                        component="pre"
+                        key={index}
                         sx={{
-                          whiteSpace: 'pre-wrap',
-                          overflowWrap: 'anywhere',
-                          fontSize: 12,
-                          color: 'text.secondary',
+                          py: 1,
+                          borderTop: '1px solid',
+                          borderColor: 'divider',
                         }}
                       >
-                        {profile.filters.join('\n')}
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          useFlexGap
+                          flexWrap="wrap"
+                          alignItems="center"
+                        >
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            label={t(`routing.${list.kind}`)}
+                          />
+                          <Chip
+                            size="small"
+                            color={
+                              !list.complete
+                                ? 'warning'
+                                : listMatches(list)
+                                  ? list.kind === 'exclude'
+                                    ? 'warning'
+                                    : 'success'
+                                  : 'default'
+                            }
+                            label={
+                              !list.complete
+                                ? t('routing.unknown')
+                                : list.localExclude
+                                  ? t('routing.localExclude')
+                                  : listMatches(list)
+                                    ? t('routing.match')
+                                    : t('routing.noMatch')
+                            }
+                          />
+                          <Typography
+                            variant="caption"
+                            sx={{ overflowWrap: 'anywhere' }}
+                          >
+                            --{list.option}={list.source}
+                          </Typography>
+                        </Stack>
+                        {!!list.hits.length && (
+                          <Typography
+                            variant="caption"
+                            display="block"
+                            sx={{ mt: 1, overflowWrap: 'anywhere' }}
+                          >
+                            {list.hits
+                              .filter(
+                                (hit) =>
+                                  !list.option.startsWith('ipset') ||
+                                  hit.startsWith(`${selectedIp} ∈ `),
+                              )
+                              .join(' · ')}
+                          </Typography>
+                        )}
                       </Box>
-                      {!profile.lists.length && (
-                        <Typography variant="body2" color="text.secondary">
-                          {t('routing.noLists')}
+                    ))}
+                    {!!profile.actions.length && (
+                      <Box component="details" sx={{ mt: 1 }}>
+                        <Typography
+                          component="summary"
+                          variant="body2"
+                          sx={{ cursor: 'pointer' }}
+                        >
+                          {t('routing.actions')}
                         </Typography>
-                      )}
-                      {profile.lists.map((list, index) => (
                         <Box
-                          key={index}
+                          component="pre"
                           sx={{
-                            py: 1,
-                            borderTop: '1px solid',
-                            borderColor: 'divider',
+                            whiteSpace: 'pre-wrap',
+                            overflowWrap: 'anywhere',
+                            fontSize: 12,
                           }}
                         >
-                          <Stack
-                            direction="row"
-                            spacing={1}
-                            useFlexGap
-                            flexWrap="wrap"
-                            alignItems="center"
-                          >
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              label={t(`routing.${list.kind}`)}
-                            />
-                            <Chip
-                              size="small"
-                              color={
-                                !list.complete
-                                  ? 'warning'
-                                  : list.matched
-                                    ? list.kind === 'exclude'
-                                      ? 'warning'
-                                      : 'success'
-                                    : 'default'
-                              }
-                              label={
-                                !list.complete
-                                  ? t('routing.unknown')
-                                  : list.localExclude
-                                    ? t('routing.localExclude')
-                                    : list.matched
-                                      ? t('routing.match')
-                                      : t('routing.noMatch')
-                              }
-                            />
-                            <Typography
-                              variant="caption"
-                              sx={{ overflowWrap: 'anywhere' }}
-                            >
-                              --{list.option}={list.source}
-                            </Typography>
-                          </Stack>
-                          {!!list.hits.length && (
-                            <Typography
-                              variant="caption"
-                              display="block"
-                              sx={{ mt: 1, overflowWrap: 'anywhere' }}
-                            >
-                              {list.hits.join(' · ')}
-                            </Typography>
-                          )}
+                          {profile.actions.join('\n')}
                         </Box>
-                      ))}
-                      {!!profile.actions.length && (
-                        <Box component="details" sx={{ mt: 1 }}>
-                          <Typography
-                            component="summary"
-                            variant="body2"
-                            sx={{ cursor: 'pointer' }}
-                          >
-                            {t('routing.actions')}
-                          </Typography>
-                          <Box
-                            component="pre"
-                            sx={{
-                              whiteSpace: 'pre-wrap',
-                              overflowWrap: 'anywhere',
-                              fontSize: 12,
-                            }}
-                          >
-                            {profile.actions.join('\n')}
-                          </Box>
-                        </Box>
-                      )}
-                    </Paper>
-                  )),
-                )}
+                      </Box>
+                    )}
+                  </Paper>
+                ))}
               </Stack>
             </Box>
+            {!!assessment.uncertain.length && (
+              <Box component="details">
+                <Typography component="summary" sx={{ cursor: 'pointer' }}>
+                  {t('routing.uncertainProfiles')} (
+                  {assessment.uncertain.length})
+                </Typography>
+                <Stack spacing={1} sx={{ mt: 1 }}>
+                  {assessment.uncertain.map(({ pid, profile, verdict }) => (
+                    <Paper
+                      key={`${pid}-${profile.number}`}
+                      variant="outlined"
+                      sx={{ p: 1.5 }}
+                    >
+                      <Typography fontWeight={600}>
+                        PID {pid} · #{profile.number} {profile.name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {verdict.reasons
+                          .map((reason) => t(`routing.reason_${reason}`))
+                          .join('; ')}
+                      </Typography>
+                    </Paper>
+                  ))}
+                </Stack>
+              </Box>
+            )}
+            {!!assessment.rejected.length && (
+              <Box component="details">
+                <Typography component="summary" sx={{ cursor: 'pointer' }}>
+                  {t('routing.rejectedProfiles')} ({assessment.rejected.length})
+                </Typography>
+                <Stack spacing={1} sx={{ mt: 1 }}>
+                  {assessment.rejected.map(({ pid, profile, verdict }) => (
+                    <Paper
+                      key={`${pid}-${profile.number}`}
+                      variant="outlined"
+                      sx={{ p: 1.5 }}
+                    >
+                      <Typography fontWeight={600}>
+                        PID {pid} · #{profile.number} {profile.name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {verdict.reasons
+                          .map((reason) => t(`routing.reason_${reason}`))
+                          .join('; ')}
+                      </Typography>
+                    </Paper>
+                  ))}
+                </Stack>
+              </Box>
+            )}
             <Box component="details">
               <Typography component="summary" sx={{ cursor: 'pointer' }}>
                 {t('routing.rules')}

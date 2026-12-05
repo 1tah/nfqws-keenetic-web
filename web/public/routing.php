@@ -45,15 +45,19 @@ function routingScanEntries(iterable $entries, string $domain, array $ips, bool 
   $positive = false;
   $negative = false;
   $complete = true;
+  $entriesCount = 0;
+  $byIp = array_fill_keys($ips, false);
   foreach ($entries as $entry) {
     $budget -= strlen($entry) + 1;
     if ($budget < 0 || strlen($entry) > 2048) { $complete = false; break; }
     $entry = trim($entry);
     if ($entry === '' || $entry[0] === '#') continue;
+    $entriesCount++;
     if ($isIp) {
       foreach ($ips as $ip) {
         if (routingCidrMatch($ip, $entry)) {
           $positive = true;
+          $byIp[$ip] = true;
           if (count($hits) < 8) $hits[] = $ip . ' ∈ ' . $entry;
         }
       }
@@ -65,7 +69,8 @@ function routingScanEntries(iterable $entries, string $domain, array $ips, bool 
       }
     }
   }
-  return ['matched' => $complete ? ($positive && !$negative) : null, 'localExclude' => $negative, 'complete' => $complete, 'hits' => $hits];
+  return ['matched' => $complete ? ($positive && !$negative) : null, 'localExclude' => $negative, 'complete' => $complete, 'hits' => $hits, 'entries' => $entriesCount,
+    'byIp' => $isIp ? array_map(fn($matched) => $complete ? $matched : null, $byIp) : null];
 }
 
 function routingScanFile(string $path, string $domain, array $ips, bool $isIp, int &$budget): array
@@ -118,12 +123,16 @@ function routingInspectArguments(array $args, string $domain, array $ips, int &$
   $inlineOptions = ['hostlist-domains', 'hostlist-exclude-domains', 'ipset-ip', 'ipset-exclude-ip'];
   $profiles = [];
   $profile = ['number' => 1, 'name' => '', 'template' => false, 'filters' => [], 'actions' => [], 'lists' => []];
+  if (count($args) === 1 && str_starts_with($args[0], '@')) {
+    $profile['filters'][] = '--diagnostic-unsupported=external-arguments';
+    return [$profile];
+  }
   $count = count($args);
   for ($i = 0; $i < $count; $i++) {
     $arg = $args[$i];
     if ($arg === '--new' || str_starts_with($arg, '--new=')) {
       $profiles[] = $profile;
-      $profile = ['number' => count($profiles) + 1, 'name' => '', 'template' => false, 'filters' => [], 'actions' => [], 'lists' => []];
+      $profile = ['number' => count($profiles) + 1, 'name' => str_starts_with($arg, '--new=') ? substr($arg, 6, 160) : '', 'template' => false, 'filters' => [], 'actions' => [], 'lists' => []];
       continue;
     }
     if (!preg_match('/^--([a-z0-9-]+)(?:=(.*))?$/s', $arg, $m)) continue;
@@ -133,8 +142,9 @@ function routingInspectArguments(array $args, string $domain, array $ips, int &$
     $value = $value ?? '';
     if ($key === 'name') $profile['name'] = substr($value, 0, 160);
     if ($key === 'template') { $profile['template'] = true; $profile['name'] = substr($value, 0, 160); }
-    if (str_starts_with($key, 'filter-') || in_array($key, ['import', 'payload', 'in-range', 'out-range'], true)) {
+    if (str_starts_with($key, 'filter-') || in_array($key, ['import', 'skip', 'server', 'payload', 'in-range', 'out-range'], true)) {
       $profile['filters'][] = '--' . $key . '=' . substr($value, 0, 512);
+      if (strlen($value) > 512) $profile['filters'][] = '--diagnostic-unsupported=truncated-filter';
     }
     if ($key === 'lua-desync') $profile['actions'][] = substr($value, 0, 512);
     if (in_array($key, $listOptions, true) || in_array($key, $inlineOptions, true)) {
