@@ -6,7 +6,11 @@ import { gzipSync } from 'node:zlib';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.resolve(process.argv[2] || path.join(root, 'out'));
-const version = `${(await readFile(path.join(root, 'VERSION'), 'utf8')).trim()}+routing1`;
+const version = `${(await readFile(path.join(root, 'VERSION'), 'utf8')).trim()}+routing2`;
+
+async function unixText(relativePath) {
+  return (await readFile(path.join(root, relativePath), 'utf8')).replace(/\r\n?/g, '\n');
+}
 
 function tar(entries) {
   const chunks = [];
@@ -41,12 +45,12 @@ for (const name of ['index.html', 'index.php', 'routing.php']) {
   if (!data.some((entry) => entry.name.endsWith(`/${name}`))) throw new Error(`Build first: missing ${name}`);
 }
 if (data.some((entry) => entry.name.endsWith('/mockServiceWorker.js'))) throw new Error('Production package must not include mock service worker');
-data.push({ name: './opt/etc/lighttpd/conf.d/80-nfqws.conf', content: await readFile(path.join(root, 'etc/lighttpd/conf.d/entware.conf')) });
-data.push({ name: './opt/etc/nfqws_web.conf', content: await readFile(path.join(root, 'etc/nfqws_web.conf')) });
+data.push({ name: './opt/etc/lighttpd/conf.d/80-nfqws.conf', content: await unixText('etc/lighttpd/conf.d/entware.conf') });
+data.push({ name: './opt/etc/nfqws_web.conf', content: await unixText('etc/nfqws_web.conf') });
 const control = tar([
   { name: './control', content: `Package: nfqws-keenetic-web\nVersion: ${version}\nDepends: php8-cgi, php8-mod-session, php8-mod-curl, lighttpd, lighttpd-mod-cgi, lighttpd-mod-setenv, lighttpd-mod-rewrite, lighttpd-mod-redirect\nLicense: MIT\nSection: net\nURL: https://github.com/1tah/nfqws-keenetic-web\nArchitecture: all\nDescription: NFQWS2 web interface with routing diagnostics preview\n\n` },
-  { name: './conffiles', content: await readFile(path.join(root, 'ipk/conffiles')) },
-  { name: './postinst', content: (await readFile(path.join(root, 'ipk/postinst'), 'utf8')).replace(/\r\n/g, '\n'), mode: 0o755 },
+  { name: './conffiles', content: await unixText('ipk/conffiles') },
+  { name: './postinst', content: await unixText('ipk/postinst'), mode: 0o755 },
 ]);
 await mkdir(output, { recursive: true });
 const target = path.join(output, `nfqws-keenetic-web_${version}_all_entware.ipk`);

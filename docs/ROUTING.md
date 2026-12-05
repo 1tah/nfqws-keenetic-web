@@ -34,7 +34,9 @@ cd ..
 node scripts/package-preview.mjs /path/to/output
 ```
 
-`yarn dev` использует MSW с явно помеченными демонстрационными данными. Production-сборка не использует MSW; ей нужен PHP API на роутере. Пакет Entware содержит тот же набор конфигурационных файлов и зависимостей, что upstream, с версией `+routing1`. Не запускайте одновременно два web-пакета, обслуживающих порт 90.
+`yarn dev` использует MSW с явно помеченными демонстрационными данными. Production-сборка не использует MSW; ей нужен PHP API на роутере. Пакет Entware содержит тот же набор конфигурационных файлов и зависимостей, что upstream, с версией `+routing2`. Не запускайте одновременно два web-пакета, обслуживающих порт 90.
+
+Версия `+routing2` исправляет CRLF в `conffiles` первой сборки. Проверка готового пакета: `node tests/package-test.mjs /path/to/package.ipk`.
 
 ## Установка на Entware
 
@@ -48,7 +50,7 @@ opkg list-installed | grep -E 'nfqws|lighttpd|php8'
 Передать подготовленный `.ipk` на роутер и выполнить:
 
 ```sh
-opkg install /tmp/nfqws-keenetic-web_3.1.2+routing1_all_entware.ipk
+opkg install /tmp/nfqws-keenetic-web_3.1.2+routing2_all_entware.ipk
 ```
 
 Пакет перезапускает только lighttpd. После установки открыть `http://192.168.1.1:90/routing`. Сервис nfqws2 и его стратегии не перезапускаются.
