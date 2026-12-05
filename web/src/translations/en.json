@@ -123,9 +123,8 @@
     "unmarked": "No policy mark",
     "dns": "DNS",
     "lists": "Lists",
-    "matches": "matches",
+    "matches": "Matches",
     "processing": "nfqws2",
-    "notConfirmed": "Processing unconfirmed",
     "output": "Output",
     "unknown": "Unknown",
     "diagramNote": "This diagram connects diagnostic results; it is not a packet trace. A list match does not confirm NFQUEUE interception or profile selection.",
@@ -144,6 +143,11 @@
     "noMatch": "No match",
     "actions": "Profile Lua actions",
     "rules": "Routing table selection rules",
-    "demo": "Development demonstration data. This is not your router configuration."
+    "demo": "Development demonstration data. This is not your router configuration.",
+    "configured": "Processing rules found",
+    "exclusionFound": "Profile exclusions found",
+    "needsCheck": "Conditions need checking",
+    "configuredNote": "The domain matches lists in active rules with Lua actions:",
+    "connectionNote": "Application to a connection depends on its port, protocol and device policy."
   }
 }

@@ -6,6 +6,7 @@ import {
   Button,
   Chip,
   CircularProgress,
+  GlobalStyles,
   MenuItem,
   Paper,
   Stack,
@@ -18,6 +19,8 @@ import { baseUrl } from '@/api/baseUrl';
 import { useAppStore } from '@/store/useAppStore';
 
 import { useTranslation } from '@/hooks/useTranslation';
+
+import { summarizeRoutingRules } from '@/utils/routingSummary';
 
 type ListResult = {
   option: string;
@@ -137,9 +140,19 @@ export function RoutingMap() {
   const lists = profiles.flatMap((profile) => profile.lists);
   const hits = lists.filter((list) => list.matched).length;
   const unknown = lists.some((list) => !list.complete);
+  const summary = summarizeRoutingRules(result?.instances ?? []);
+  const processingLabel = summary.configured.length
+    ? t('routing.configured')
+    : summary.excluded.length
+      ? t('routing.exclusionFound')
+      : t('routing.needsCheck');
 
   return (
-    <Box sx={{ width: '100%', overflowY: 'auto', p: { xs: 2, sm: 3 } }}>
+    <Box
+      data-routing-page
+      sx={{ width: '100%', minWidth: 0, p: { xs: 2, sm: 3 } }}
+    >
+      <GlobalStyles styles={{ 'html body': { overflowY: 'auto' } }} />
       <Stack spacing={2.5} sx={{ maxWidth: 1100, mx: 'auto', pb: 3 }}>
         <Box>
           <Stack direction="row" alignItems="center" spacing={1}>
@@ -242,8 +255,8 @@ export function RoutingMap() {
                 {[
                   [t('routing.router'), t('routing.unmarked')],
                   [t('routing.dns'), selectedIp || t('routing.unknown')],
-                  [t('routing.lists'), `${hits} ${t('routing.matches')}`],
-                  [t('routing.processing'), t('routing.notConfirmed')],
+                  [t('routing.lists'), `${t('routing.matches')}: ${hits}`],
+                  [t('routing.processing'), processingLabel],
                   [
                     t('routing.output'),
                     route?.interface || t('routing.unknown'),
@@ -269,9 +282,11 @@ export function RoutingMap() {
                         p: 1.5,
                         border: '1px solid',
                         borderColor:
-                          index === 4 && route?.interface
-                            ? 'primary.main'
-                            : 'divider',
+                          index === 3 && summary.configured.length
+                            ? 'success.main'
+                            : index === 4 && route?.interface
+                              ? 'primary.main'
+                              : 'divider',
                         borderRadius: 2,
                         minHeight: 88,
                       }}
@@ -299,6 +314,12 @@ export function RoutingMap() {
                 {t('routing.diagramNote')}
               </Typography>
             </Paper>
+            {!!summary.configured.length && (
+              <Alert severity="success">
+                {t('routing.configuredNote')} {summary.configured.join(', ')}.{' '}
+                {t('routing.connectionNote')}
+              </Alert>
+            )}
             <Box>
               <Typography variant="h6" gutterBottom>
                 {t('routing.route')}
