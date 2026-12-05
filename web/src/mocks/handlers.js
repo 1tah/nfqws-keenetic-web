@@ -5,6 +5,7 @@ import { faker } from '@faker-js/faker';
 import { http, HttpResponse } from 'msw';
 
 faker.seed(1);
+let observationDemo = null;
 
 const fake = {
   files: () => [
@@ -35,6 +36,66 @@ export const handlers = [
     const cmd = String(fd.get('cmd') ?? '');
 
     switch (cmd) {
+      case 'observe_start': {
+        const now = Math.floor(Date.now() / 1000);
+        observationDemo = {
+          phase: 'observing',
+          mode: 'temporary',
+          domain: String(fd.get('domain')),
+          ip: String(fd.get('ip')),
+          client: String(fd.get('client')),
+          preset: String(fd.get('preset')),
+          startedAt: now,
+          endsAt: now + 20,
+          restored: false,
+          result: {
+            packets: 2,
+            hostnamePackets: 1,
+            profiles: { 6: 2 },
+            actions: { multisplit_6_1: 1 },
+            verdicts: { pass: 1, modified: 0, drop: 1 },
+            errors: 0,
+            events: [
+              {
+                at: now,
+                direction: 'out',
+                client: '192.168.1.2',
+                hostnameConfirmed: true,
+                profile: 6,
+                actions: ['multisplit_6_1'],
+                verdict: 'drop',
+                interface: 'ppp0',
+              },
+            ],
+          },
+        };
+        return HttpResponse.json({
+          status: 0,
+          capability: { available: true, mode: 'temporary' },
+          clientIp: '192.168.1.2',
+          observation: observationDemo,
+        });
+      }
+      case 'observe_stop':
+      case 'observe_status':
+      case 'observe_recover': {
+        if (
+          observationDemo &&
+          (cmd !== 'observe_status' ||
+            Date.now() / 1000 >= observationDemo.endsAt)
+        ) {
+          observationDemo.phase = 'finished';
+          observationDemo.restored = true;
+          observationDemo.reason =
+            cmd === 'observe_stop' ? 'stopped' : 'completed';
+        }
+        return HttpResponse.json({
+          status: 0,
+          capability: { available: true, mode: 'temporary' },
+          clientIp: '192.168.1.2',
+          observation: observationDemo,
+        });
+      }
       case 'routing': {
         const domain = String(fd.get('domain') ?? 'example.com');
         return HttpResponse.json({

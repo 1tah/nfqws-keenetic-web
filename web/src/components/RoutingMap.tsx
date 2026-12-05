@@ -16,6 +16,8 @@ import {
 
 import { baseUrl } from '@/api/baseUrl';
 
+import { ObservationPanel } from '@/components/ObservationPanel';
+
 import { useAppStore } from '@/store/useAppStore';
 
 import { useTranslation } from '@/hooks/useTranslation';
@@ -339,6 +341,11 @@ export function RoutingMap() {
                 {t('routing.diagramNote')}
               </Typography>
             </Paper>
+            <ObservationPanel
+              domain={result.domain}
+              ip={selectedIp}
+              preset={preset}
+            />
             {!!assessment.selected.length && (
               <Alert severity="success">
                 {t('routing.selectedNote')}{' '}

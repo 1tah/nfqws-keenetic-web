@@ -14,6 +14,7 @@ const LUA_DIR = '/etc/nfqws2/lua';
 require_once __DIR__ . '/strategies.php';
 require_once __DIR__ . '/packages.php';
 require_once __DIR__ . '/routing.php';
+require_once __DIR__ . '/observation.php';
 
 function normalizeString(string $s): string
 {
@@ -382,6 +383,7 @@ function main(): void
     'check' => array('url'),
     'install' => array('package', 'version'),
     'routing' => array('domain'),
+    'observe_start' => array('domain', 'ip', 'client', 'preset'),
   );
   foreach ($requiredParams[$_POST['cmd']] ?? array() as $param) {
     if (!is_string($_POST[$param] ?? null)) {
@@ -390,7 +392,38 @@ function main(): void
     }
   }
 
+  observationExpireUnclaimed();
+  $observerState = observationRead();
+  if ((!observationDone($observerState) || ($observerState['phase'] ?? '') === 'recovery_failed') && in_array($_POST['cmd'], ['start', 'stop', 'restart', 'install', 'filesave', 'fileremove'], true)) {
+    http_response_code(409);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['status' => 1, 'error' => 'observer_busy', 'message' => 'Stop observation and wait for recovery before changing the service']);
+    exit();
+  }
   switch ($_POST['cmd']) {
+    case 'observe_start':
+    case 'observe_status':
+    case 'observe_stop':
+    case 'observe_recover':
+      try {
+        $owner = hash('sha256', session_id());
+        // Same-origin UI only. Session SameSite alone is not sufficient with auth disabled.
+        if (isset($_SERVER['HTTP_ORIGIN']) && $_SERVER['HTTP_ORIGIN'] !== ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? ''))) throw new RuntimeException('Cross-origin observation request rejected');
+        if ($_POST['cmd'] === 'observe_start') $response = observationStart($_POST['domain'], $_POST['ip'], $_POST['client'], $_POST['preset'], $owner);
+        elseif ($_POST['cmd'] === 'observe_stop') $response = observationStop($owner);
+        elseif ($_POST['cmd'] === 'observe_recover') {
+          $state = observationRead();
+          if (!$state || !hash_equals($state['owner'], $owner)) throw new RuntimeException('Observation belongs to another session');
+          observationRestore($state, 'manual_recovery');
+          $response = observationPublic(observationRead(), $owner);
+        } else $response = observationPublic(observationRead(), $owner);
+      } catch (Throwable $e) {
+        http_response_code(400);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['status' => 1, 'error' => 'observation_failed', 'message' => $e->getMessage()], JSON_INVALID_UTF8_SUBSTITUTE);
+        exit();
+      }
+      break;
     case 'routing':
       try {
         $response = routingDiagnostics($_POST['domain']);

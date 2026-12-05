@@ -30,5 +30,7 @@ for (const name of ['./opt/etc/nfqws_web.conf', './opt/etc/lighttpd/conf.d/80-nf
   assert.ok(!data.get(name).content.includes(13), `CR byte in ${name}`);
 }
 assert.ok(data.has('./opt/share/www/nfqws/routing.php'));
+assert.ok(data.has('./opt/share/www/nfqws/observation.php'));
+assert.ok(data.has('./opt/share/www/nfqws/observation-worker.php'));
 assert.ok(!data.has('./opt/share/www/nfqws/mockServiceWorker.js'));
 console.log('OK: package archives, conffiles LF, executable postinst, config LF, routing API, no MSW');
